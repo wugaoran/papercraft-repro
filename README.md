@@ -148,7 +148,94 @@ demo: -> frames\demo.mp4  [h264 1080x1920 yuv420p 4.00 s (silent), 5.72 MB]
 
 ---
 
-## 5. 已验证 / 未验证
+## 5. 自己做一版世界：把示例乡村换成「长岛民宿」
+
+`templates/popup-island/` 是本仓库的**换世界实例** —— 用同一套管线，把一个山东长岛的海岛民宿村搭出来（3 栋红瓦石屋、石板路、海带架、码头与 6 条渔船、十边形灯塔、观景平台、纸模小人提桶走路）。
+
+```
+templates/popup-island/
+├─ index.html     1329 B   importmap 已指向 ../../vendor/three.module.js
+├─ scene.js      53 KB     你自己写的世界（唯一需要动的文件）
+├─ harness.js    87 KB     上游骨架，原样拷贝，不改
+└─ structures.js  8 KB     上游结构件，原样拷贝，不改
+```
+
+`harness.js` / `structures.js` 与 `popup-3d/` 里的是**同一个文件**（`diff` 为空），所以换世界**只需要重写 `scene.js`**。
+
+> ⚠️ 上游没有 `popup-island` 这个目录，新建时务必把 `popup-3d/` 的两个骨架文件一起拷过去，否则页面 404 在 `harness.js` 上、白屏且 `window.__papercraft.ready` 永远为 false。`scripts/setup-vendor.sh` 已自动处理。
+
+### 5.1 世界是怎么拼的
+
+一份 `scene.js` 就四段：
+
+1. **调色板** —— 从实物推导，不抄 gallery 的十六进制。长岛的北方海是灰绿不是旅游画里的蓝绿，山石是暖灰花岗岩，瓦是胶东红褐瓦，海带是墨绿；强调色只留给浮子的橙红、窗灯暖黄、沙滩伞。
+2. **两条主导线** —— 岸线 `shoreX(z)` 与石板路 `laneX(z)`，都带正弦扰动，别写直线，直线一眼假。
+3. **物件表 `K`** —— 16 种可复用件，每个返回 `[pts, paint]`：`pine / shrub / grass / kelp / rock / boulder / crate / barrel / buoy / flowers / rack / parasol / lounger / sign / net / boat / lantern`。
+4. **`buildWorld()`** —— 先放地标（房子 → 台阶 → 码头 → 船 → 海带架 → 灯塔 → 观景台），再按**确定性种子**铺满中景与近景。
+
+### 5.2 竖屏（1080×1920）的构图参数
+
+横屏示例的默认视角在竖屏里会把村子挤到上半部、下方留四成空台面。实测可用的值：
+
+```js
+view: { pitch: 50, dist: 92, target: [1.5, 1.6, -19] }
+```
+
+再配一条近景规则：**下半场只放矮件，不放高件**，并且离小路中线 2.6 以内留空当走廊 —— 否则灌木/松树会把主角和路全挡住。
+
+### 5.3 铺满用的确定性种子
+
+```js
+const cellSeed = (gx, gz, salt) =>
+  Math.imul(Math.round(gx * 10), 73856093) ^
+  Math.imul(Math.round(gz * 10), 19349663) ^
+  Math.imul(salt, 83492791);
+
+const lush = (x, z) => /* 四个正弦叠加，决定哪里密哪里疏 */;
+```
+
+好处是**每次刷新长出来的世界完全一样**，出图可复现；`lush()` 让疏密有节奏，不是均匀撒盐。
+
+### 5.4 踩过的三个新坑
+
+| 现象 | 真因 | 修法 |
+| --- | --- | --- |
+| 海带架远看像「悬空木板」 | 立柱宽度只有 0.22，远处糊掉只剩横梁 | 立柱加粗到 0.52，加顶梁 / 中横杆 / 落地横撑 / 两道斜撑 |
+| 云影在画面左下是一大块黑斑 | `cloudShadows({count:4, alpha:0.13})` 太重 | 降到 `{count:2, alpha:0.05}` |
+| 海面浪线读成「渔网 / 栅栏」 | 每 0.55 一条 × 3 条横排，太规整 | 改每 0.7 一条、随机跳过约 4 成、每条带 `tilt` 且长度随机 |
+
+另外 `capture.py` 会刷大量 `warning: papercraft fromDrawing ... N separate parts; 7x% of the filled area was dropped` —— 这是 `fromDrawing` 的**预期提示**（多部件时取最大连通块），不影响出图。
+
+### 5.5 跑起来
+
+```bash
+# 静态服务（必须先服 vendor，否则 three 加载不到）
+python -m http.server -d <assets 目录> 8124
+# 开 http://127.0.0.1:8124/templates/popup-island/        交互（WASD 走路）
+#    ?still 定帧 / ?test 只放单件看材质 / ?size=1080x1920 换画幅
+```
+
+出图出片：
+
+```bash
+python scripts/capture.py "<assets 目录>" \
+  --page templates/popup-island/index.html \
+  --out frames-island overview --size 1080x1920
+
+python scripts/capture.py "<assets 目录>" \
+  --page templates/popup-island/index.html \
+  --out frames-island "reel:video=8,30,w+d" --size 1080x1920
+```
+
+`video=秒数,帧率,按键` —— 按键用 `+` 连接（`w+d` = 前进+右移），这样视频里小人真的在走、瓦片和灌木在翻动。
+
+![长岛民宿 · 1080x1920](media/island-1080x1920.jpg)
+
+![8 秒竖屏片段](media/island-reel-8s.gif)
+
+---
+
+## 6. 已验证 / 未验证
 
 **已验证**
 
@@ -157,26 +244,34 @@ demo: -> frames\demo.mp4  [h264 1080x1920 yuv420p 4.00 s (silent), 5.72 MB]
 - capture.py 出 1080x1920 静帧，1024x1920 竖幅构图成立，移轴虚化正常
 - capture.py 出 4 秒 MP4（WebCodecs + ffmpeg），帧数校验通过
 - popup-2d 模板可渲染（无需 three）
+- **自己写 scene.js 换世界成功**：`templates/popup-island/` 换出长岛民宿题材，1080x1920 静帧 + 8 秒竖屏 MP4（393 standing cards，hero 走步无穿模）
+- 竖屏构图参数与近景铺法已定稿（见 §5.2 / §5.3）
 
 **未验证**
 
-- 自己写 `scene.js` 换世界（只跑了示例乡村世界，没做替换）
 - `--audio` 音轨、`measure.py` 门禁跑满、`ab_sheet.py` / `extract_cutouts.py`
 - 上游 `assets/gallery/` 的 6 个世界只做参照，未逐个跑
 - 视频里「按推荐流程 vs 不按流程」的差异没有复测（上游视频里 Claude Code 32 分钟、DSH+Flash 未按流程 64 分钟）
 
 ---
 
-## 6. 目录
+## 7. 目录
 
 ```
 papercraft-repro/
-├─ README.md                  ← 本文件
+├─ README.md                     ← 本文件
 ├─ scripts/
-│  ├─ setup-vendor.sh         克隆 + vendor three + 改 importmap
-│  └─ run-captures.sh         出静帧 / 出片
+│  ├─ setup-vendor.sh            克隆 + vendor three + 改 importmap
+│  └─ run-captures.sh            出静帧 / 出片
+├─ templates/
+│  └─ popup-island/
+│     ├─ index.html              入口（importmap 已本地化）
+│     └─ scene.js                自己写的长岛民宿世界（唯一要改的文件）
 └─ media/
-   └─ overview-1080x1920.jpg  capture.py 实测输出
+   ├─ overview-1080x1920.jpg     示例乡村世界实测输出
+   ├─ demo-4s.gif                示例乡村 4 秒片段
+   ├─ island-1080x1920.jpg       长岛民宿 1080x1920 静帧
+   └─ island-reel-8s.gif         长岛民宿 8 秒竖屏片段
 ```
 
 ---

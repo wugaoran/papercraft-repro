@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>papercraft - 长岛渔村民宿（pop-up world）</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #c3b79a; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .hint { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); font: italic 14px/1.3 Georgia, 'Times New Roman', serif;
+          color: #fff6e4; opacity: .0; letter-spacing: .03em; pointer-events: none; text-shadow: 0 1px 3px #5a3a20; }
+</style>
+<!-- "papercraft/" points at the folder that holds lib/ (and examples/): in your own project, wherever you copied them -->
+<script type="importmap">{ "imports": { "three": "../../vendor/three.module.js", "papercraft/": "../../" } }</script>
+</head>
+<body>
+<div class="hint" id="hint">长岛渔村民宿</div>
+<!-- A pop-up world seen from INSIDE it. harness.js is the fixed harness; scene.js is THIS world (长岛渔村民宿).
+     Serve assets/ over http and open /templates/popup-island/.
+     ?capture ?test ?mood=golden|dusk|night ?walk ?still ?roam ?diag=key ?ss=2 ?size=1080x1920 -->
+<script type="module" src="./scene.js"></script>
+</body>
+</html>
