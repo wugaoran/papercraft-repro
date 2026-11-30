@@ -119,6 +119,8 @@ demo: -> frames\demo.mp4  [h264 1080x1920 yuv420p 4.00 s (silent), 5.72 MB]
 
 视频走 Chrome WebCodecs H.264 硬件编码，再用 ffmpeg 重编码成各平台能吃的 H.264 High / yuv420p / BT.709 / +faststart。
 
+![4 秒演示](media/demo-4s.gif)
+
 ### 画幅
 
 `?size=1080x1920` 或 `?aspect=9:16` 换画幅，`?still` 固定机位。capture.py 的 `--size` 还支持 `1080p` / `4k` / `reel`(1080x1920) / `feed`(1080x1350) / `square` / `ultrawide` 等。
