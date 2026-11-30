@@ -807,4 +807,46 @@ if (!flags.TEST) {
   H.onRestart(() => life.reset(H.target));
 }
 
+
+// ---- 9. 电影模式：?film —— 15 秒竖屏开场（立起 → 推村 → 摇海 → 回门口 → 折平） ----
+const FILM = new URLSearchParams(location.search).has('film');
+if (FILM) {
+  const DEG = Math.PI / 180;
+  const seg = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+  const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+  // t, 目标 x, y, z, 距离, 俯角, 偏航（正 = 从 +x 侧看，能看到海）
+  const K = [
+    [0.0, 1.5, 1.6, -19, 128, 50, 0],
+    [2.6, 2.2, 1.7, -16, 112, 49, -2],
+    [6.0, 6.0, 1.5, -8, 82, 46, -7],
+    [9.2, -3.0, 1.4, -11, 94, 44, 30],
+    [12.4, 7.5, 1.5, -6, 74, 45, -9],
+    [15.0, 2.0, 1.2, -8, 152, 74, 6],
+  ];
+  const camAt = (t) => {
+    let i = 0;
+    while (i < K.length - 2 && t > K[i + 1][0]) i++;
+    const a = K[i], b = K[i + 1], u = ease(seg(t, a[0], b[0]));
+    const lerp = (j) => a[j] + (b[j] - a[j]) * u;
+    const tx = lerp(1), ty = lerp(2), tz = lerp(3), dist = lerp(4), pitch = lerp(5), yaw = lerp(6);
+    const c = H.camera, pr = pitch * DEG, yr = yaw * DEG;
+    c.position.set(tx + Math.sin(yr) * Math.cos(pr) * dist, ty + Math.sin(pr) * dist, tz + Math.cos(yr) * Math.cos(pr) * dist);
+    c.lookAt(tx, ty, tz); c.updateMatrixWorld();
+    return [tx, ty, tz];
+  };
+  H.setCameraController((t, dt, ctx) => { const p = camAt(t); ctx.setFocus(p[0], p[1], p[2]); });
+
+  // 小人：3.2 秒起步，6.2 秒停下（走约 18 单位，穿村而过）
+  const key = (code, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code }));
+  H.cue(3.2, () => key('KeyW', true));
+  H.cue(6.2, () => key('KeyW', false));
+  // 13.0 秒：整座城从前往后依次折平（纸片合上），留给实拍镜头接进去。
+  // 不能直接用 H.setOpen(false)：它按 order 铺 0.045 秒一把，几百件要铺十几秒，
+  // 15 秒片长里只折了开头。这里把级联压到 1.8 秒内折完。
+  H.cue(13.0, () => {
+    const hs = H.hinges.slice(), maxOrder = Math.max(...hs.map((h) => h.order));
+    for (const h of hs) H.fold(h, false, 0.05 + (maxOrder - h.order) * 0.0045 + h.jit * 0.2);
+  });
+}
+
 H.start();

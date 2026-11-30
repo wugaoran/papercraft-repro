@@ -1,4 +1,5 @@
 node_modules/
 frames/
 *.mp4
+!media/*.mp4
 papercraft-lab/

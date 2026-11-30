@@ -233,6 +233,52 @@ python scripts/capture.py "<assets 目录>" \
 
 ![8 秒竖屏片段](media/island-reel-8s.gif)
 
+### 5.6 改成一部 15 秒开场片（`?film`）
+
+静帧和「按一次走路」都不够用，店里要的是一条能直接发出去的竖屏片。做法是在 `scene.js` 末尾、`H.start()` **之前**加一段电影模式，用 `?film` 触发：
+
+```js
+const FILM = new URLSearchParams(location.search).has('film');
+if (FILM) {
+  const K = [[0.0, 1.5, 1.6, -19, 128, 50, 0], /* t,目标x,y,z,距离,俯角,偏航 */
+             [2.6, 2.2, 1.7, -16, 112, 49, -2],
+             [6.0, 6.0, 1.5,  -8,  82, 46, -7],
+             [9.2,-3.0, 1.4, -11,  94, 44, 30],   // 摇向海
+             [12.4,7.5, 1.5,  -6,  74, 45, -9],
+             [15.0,2.0, 1.2,  -8, 152, 74,  6]];  // 拉开俯视，接折平
+  H.setCameraController((t, dt, ctx) => { const p = camAt(t); ctx.setFocus(p[0], p[1], p[2]); });
+  const key = (code, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code }));
+  H.cue(3.2, () => key('KeyW', true));      // 小人穿村而过
+  H.cue(6.2, () => key('KeyW', false));
+  H.cue(13.0, () => { /* 整城折平 */ });
+}
+H.start();
+```
+
+四条实打实的坑：
+
+1. **`H.setCameraController` 是唯一能接管相机的方式**。回调签名 `(time, dt, camCtx)`，`camCtx` 里有 `{ camera, target, post, lights, fitShadow, view, frame, shadowAt, setFocus }`，必须自己算位置后 `camera.lookAt(...)`，再 `ctx.setFocus(x,y,z)` 让移轴对焦跟过去。相机有 controller 时，鼠标拖拽和点击折平都会自动失效 —— 正好是影片要的。
+2. **`H.cue(t, fn)` 在 `step(dt)` 里按 `time >= t` 触发一次**，`restart()` 只重置 `done` 不重注册。所以整条时间轴写在 `H.start()` 之前是对的；写在之后不会丢，但如果放在 `start()` 里同步执行就会漏。
+3. **`H.setOpen(false)` 不适合当结尾**。它按 `h.order` 铺 `0.045s` 一把，几百张卡要铺十几秒 —— 15 秒片子里只折了最前面一小撮，而且镜头一动就穿帮。要自己按 `order` 压时间：
+   ```js
+   const hs = H.hinges.slice(), maxOrder = Math.max(...hs.map(h => h.order));
+   for (const h of hs) H.fold(h, false, 0.05 + (maxOrder - h.order) * 0.0045 + h.jit * 0.2);
+   ```
+   `h.jit` 是每张卡固定的抖动（`lean()*0.035`），同一个世界重放完全一致，可以放心用。
+4. **键盘事件要合成**：`capture.py` 让英雄走路靠的是按键，在页内就是 `dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))`。键位表：`KeyW/ArrowUp=[0,-1]`、`KeyS=[0,1]`、`KeyA=[-1,0]`、`KeyD=[1,0]`。
+
+出片命令（第一个参数仍是静态服务根目录）：
+
+```bash
+python scripts/capture.py "D:/dsh-lab/papercraft-lab/assets" \
+  --page "templates/popup-island/index.html?film" \
+  --out frames-film "film:video=15,24" --size 1080x1920 \
+  --audio --lufs -16 --paper-gain 9
+# → [h264 1080x1920 yuv420p 15.00 s + aac 48000 Hz 2 ch, 25.4 MB]
+```
+
+纸声默认极轻（`--audio` 只给 kit 自己的电平，实测 rms -58 dBFS）；`--paper-gain 9` 抬 9 dB 后仍然克制，适合做 bgm 底下的拟音层。要更响就继续加，别超过 15，会糊。
+
 ---
 
 ## 6. 已验证 / 未验证
@@ -246,10 +292,12 @@ python scripts/capture.py "<assets 目录>" \
 - popup-2d 模板可渲染（无需 three）
 - **自己写 scene.js 换世界成功**：`templates/popup-island/` 换出长岛民宿题材，1080x1920 静帧 + 8 秒竖屏 MP4（393 standing cards，hero 走步无穿模）
 - 竖屏构图参数与近景铺法已定稿（见 §5.2 / §5.3）
+- **15 秒竖屏开场片**：`?film` 电影模式（6 段相机关键帧 + 定时起步 + 结尾折平），1080x1920 / 24fps / H.264 + AAC 纸声，见 §5.6
 
 **未验证**
 
-- `--audio` 音轨、`measure.py` 门禁跑满、`ab_sheet.py` / `extract_cutouts.py`
+- `measure.py` 门禁跑满、`ab_sheet.py` / `extract_cutouts.py`
+- `--audio` 只验到「能出 AAC 音轨、频谱 <2.5kHz 占 95.5%」，没做主观听感对比；`--paper-gain 9` 在安静环境里仍偏轻
 - 上游 `assets/gallery/` 的 6 个世界只做参照，未逐个跑
 - 视频里「按推荐流程 vs 不按流程」的差异没有复测（上游视频里 Claude Code 32 分钟、DSH+Flash 未按流程 64 分钟）
 
@@ -271,7 +319,9 @@ papercraft-repro/
    ├─ overview-1080x1920.jpg     示例乡村世界实测输出
    ├─ demo-4s.gif                示例乡村 4 秒片段
    ├─ island-1080x1920.jpg       长岛民宿 1080x1920 静帧
-   └─ island-reel-8s.gif         长岛民宿 8 秒竖屏片段
+   ├─ island-reel-8s.gif         长岛民宿 8 秒竖屏片段
+   ├─ island-film-15s.mp4        长岛民宿 15 秒竖屏开场（24fps + 纸声）
+   └─ island-film-15s.gif        同上，2.5MB 预览版
 ```
 
 ---
