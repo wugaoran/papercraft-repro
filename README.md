@@ -262,9 +262,10 @@ H.start();
 3. **`H.setOpen(false)` 不适合当结尾**。它按 `h.order` 铺 `0.045s` 一把，几百张卡要铺十几秒 —— 15 秒片子里只折了最前面一小撮，而且镜头一动就穿帮。要自己按 `order` 压时间：
    ```js
    const hs = H.hinges.slice(), maxOrder = Math.max(...hs.map(h => h.order));
-   for (const h of hs) H.fold(h, false, 0.05 + (maxOrder - h.order) * 0.0045 + h.jit * 0.2);
+   for (const h of hs) H.fold(h, false, 0.05 + (maxOrder - h.order) * 0.075 + h.jit * 0.2);
    ```
    `h.jit` 是每张卡固定的抖动（`lean()*0.035`），同一个世界重放完全一致，可以放心用。
+   系数别贪小：本世界 `order` 跨度约 2.1–18.6（16.5），写 0.0045 会让全部 482 张卡在 0.07 秒内同时合上，看起来像「啪一下消失」。**0.075 是实测舒服的值**（约 1.3 秒依次折完，正好卡在片尾）。
 4. **键盘事件要合成**：`capture.py` 让英雄走路靠的是按键，在页内就是 `dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))`。键位表：`KeyW/ArrowUp=[0,-1]`、`KeyS=[0,1]`、`KeyA=[-1,0]`、`KeyD=[1,0]`。
 
 出片命令（第一个参数仍是静态服务根目录）：

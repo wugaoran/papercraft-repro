@@ -842,10 +842,10 @@ if (FILM) {
   H.cue(6.2, () => key('KeyW', false));
   // 13.0 秒：整座城从前往后依次折平（纸片合上），留给实拍镜头接进去。
   // 不能直接用 H.setOpen(false)：它按 order 铺 0.045 秒一把，几百件要铺十几秒，
-  // 15 秒片长里只折了开头。这里把级联压到 1.8 秒内折完。
+  // 15 秒片长里只折了开头。这里把级联压到约 1.3 秒内折完（order 跨度 ~16.5 × 0.075）。
   H.cue(13.0, () => {
     const hs = H.hinges.slice(), maxOrder = Math.max(...hs.map((h) => h.order));
-    for (const h of hs) H.fold(h, false, 0.05 + (maxOrder - h.order) * 0.0045 + h.jit * 0.2);
+    for (const h of hs) H.fold(h, false, 0.05 + (maxOrder - h.order) * 0.075 + h.jit * 0.2);
   });
 }
 
